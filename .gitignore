@@ -1,1 +1,6 @@
 /target
+*.exe
+*.deb
+*.snap
+*.appImage
+*.zip
