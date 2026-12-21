@@ -144,14 +144,45 @@ pub(super) fn encode(response: &Response) -> io::Result<Vec<u8>> {
     .map_err(io::Error::other)
 }
 
-pub(super) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], limit: usize) -> io::Result<T> {
-    if bytes.len() > limit {
+pub(super) fn decode_response(bytes: &[u8], request: &Request) -> io::Result<Response> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        result: String,
+    }
+
+    let invalid = |error| io::Error::new(io::ErrorKind::InvalidData, error);
+    let envelope =
+        Envelope::deserialize(&mut serde_json::Deserializer::from_slice(bytes)).map_err(invalid)?;
+    if !matches!(
+        (request, envelope.result.as_str()),
+        (_, "error")
+            | (Request::OpenHud | Request::OpenDashboard, "queued")
+            | (Request::List, "tasks")
+            | (Request::Status, "status")
+            | (Request::Reload, "reloaded")
+    ) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "Message exceeds the protocol limit",
+            "Unexpected response for request",
         ));
     }
-    serde_json::from_slice(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+
+    // Decode the original bytes so duplicate fields are still rejected.
+    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+    let response = Response::deserialize(&mut decoder).map_err(invalid)?;
+    decoder.end().map_err(invalid)?;
+    Ok(response)
+}
+
+#[test]
+fn validates_response_for_request() {
+    let reply = br#"{"result":"reloaded","revision":1}"#;
+    assert!(decode_response(reply, &Request::Reload).is_ok());
+    assert!(decode_response(reply, &Request::List).is_err());
+    let error = encode(&Response::error("not_ready", "Starting")).unwrap();
+    assert!(decode_response(&error, &Request::List).is_ok());
+    assert!(decode_response(br#"{"result":"reloaded"}"#, &Request::Reload).is_err());
+    assert!(decode_response(br#"{"result":"queued"} {}"#, &Request::OpenHud).is_err());
 }
 
 pub(super) fn read_frame(
