@@ -399,8 +399,7 @@ fn exchange(
         protocol::MAX_RESPONSE,
         deadline.min(Instant::now() + protocol::RESPONSE_TIMEOUT),
     )?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    protocol::decode_response(&bytes, request)
 }
 
 #[cfg(test)]
