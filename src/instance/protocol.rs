@@ -144,6 +144,16 @@ pub(super) fn encode(response: &Response) -> io::Result<Vec<u8>> {
     .map_err(io::Error::other)
 }
 
+pub(super) fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8], limit: usize) -> io::Result<T> {
+    if bytes.len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Message exceeds the protocol limit",
+        ));
+    }
+    serde_json::from_slice(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
 pub(super) fn read_frame(
     stream: &mut TcpStream,
     limit: usize,

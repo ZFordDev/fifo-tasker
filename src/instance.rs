@@ -267,11 +267,8 @@ fn serve(
     let request = if legacy {
         None
     } else {
-        let parsed =
-            protocol::read_frame(stream, protocol::MAX_REQUEST, deadline).and_then(|bytes| {
-                serde_json::from_slice::<Request>(&bytes)
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-            });
+        let parsed = protocol::read_frame(stream, protocol::MAX_REQUEST, deadline)
+            .and_then(|bytes| protocol::decode::<Request>(&bytes, protocol::MAX_REQUEST));
         match parsed {
             Ok(request) => Some(request),
             Err(error) => {
@@ -399,8 +396,7 @@ fn exchange(
         protocol::MAX_RESPONSE,
         deadline.min(Instant::now() + protocol::RESPONSE_TIMEOUT),
     )?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    protocol::decode(&bytes, protocol::MAX_RESPONSE)
 }
 
 #[cfg(test)]
